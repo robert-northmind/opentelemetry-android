@@ -6,9 +6,11 @@
 package io.opentelemetry.android.instrumentation.processusage
 
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_AVAILABLE_TIME_KEY
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_COUNT_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_USED_TIME_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_UTILIZATION_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_MEMORY_USAGE_KEY
+import io.opentelemetry.android.semconv.events.AppProcessUsageEvent.Companion.APP_PROCESS_USAGE_EVENT_NAME
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
 import io.opentelemetry.sdk.logs.export.SimpleLogRecordProcessor
@@ -60,6 +62,7 @@ class ProcessUsageProcessorsTest {
         assertThat(plain.attributes.get(PROCESS_CPU_USED_TIME_KEY)).isEqualTo(0.4)
         assertThat(plain.attributes.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isEqualTo(4.0)
         assertThat(plain.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
+        assertThat(plain.attributes.get(PROCESS_CPU_COUNT_KEY)).isNull()
         // A CPU attribute already there keeps the whole group off; memory is left alone.
         assertThat(preset.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isNull()
         assertThat(preset.attributes.get(PROCESS_CPU_USED_TIME_KEY)).isEqualTo(9.0)
@@ -133,7 +136,7 @@ class ProcessUsageProcessorsTest {
                 .addLogRecordProcessor(ProcessUsageLogRecordProcessor(manager))
                 .addLogRecordProcessor(SimpleLogRecordProcessor.create(exporter))
                 .build()
-                .get("test")
+                .get(PROCESS_USAGE_SCOPE)
 
         val key = AttributeKey.longKey(PROCESS_CPU_USED_TIME_KEY.key)
         logger.logRecordBuilder().setAttribute(key, 9L).emit()
@@ -157,6 +160,35 @@ class ProcessUsageProcessorsTest {
         assertThat(preset.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(5L)
         assertThat(memoryOnly.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(7L)
         assertThat(memoryOnly.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
+    }
+
+    @Test
+    fun `skips periodic events only from the process usage scope`() {
+        val exporter = InMemoryLogRecordExporter.create()
+        val provider =
+            SdkLoggerProvider
+                .builder()
+                .addLogRecordProcessor(ProcessUsageLogRecordProcessor(manager))
+                .addLogRecordProcessor(SimpleLogRecordProcessor.create(exporter))
+                .build()
+
+        provider
+            .get(PROCESS_USAGE_SCOPE)
+            .logRecordBuilder()
+            .setEventName(APP_PROCESS_USAGE_EVENT_NAME)
+            .setAttribute(PROCESS_MEMORY_USAGE_KEY, 5L)
+            .emit()
+
+        provider
+            .get("app")
+            .logRecordBuilder()
+            .setEventName(APP_PROCESS_USAGE_EVENT_NAME)
+            .emit()
+
+        val (periodicEvent, appEvent) = exporter.finishedLogRecordItems
+        assertThat(appEvent.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
+        assertThat(periodicEvent.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isNull()
+        assertThat(periodicEvent.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(5L)
     }
 
     @Test

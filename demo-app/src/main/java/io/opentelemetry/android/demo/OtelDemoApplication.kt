@@ -51,6 +51,7 @@ class OtelDemoApplication : Application() {
                         }
                         processUsage {
                             enabled(true)
+                            periodicEvents(true)
                         }
                     }
                 },
