@@ -12,10 +12,11 @@ import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeUnit.SECONDS
 
 /**
- * Reads the process's resident memory for the processors to stamp. Readings are taken on
+ * Reads the process's CPU and memory use for the processors to stamp. Readings are taken on
  * demand and reused for [EXPIRATION]. No timer runs.
  *
- * The main thread asks [backgroundExecutor] to refresh memory. Other threads refresh it
+ * Both the processor count and resident memory can require file reads.
+ * The main thread asks [backgroundExecutor] to refresh readings. Other threads refresh them
  * directly. While a read is in progress, callers reuse the last sample up to [MAXIMUM_AGE].
  */
 internal class ProcessUsageManager(
@@ -24,6 +25,10 @@ internal class ProcessUsageManager(
     private val isMainThread: () -> Boolean = { Looper.myLooper() == Looper.getMainLooper() },
 ) {
     private val lock = Any()
+    private var cpuAttempt: Long? = null
+    private var samplingCpu = false
+    private var cpuWindowStart: CpuSample? = null
+    private var cpuReading: CpuReading? = null
     private var memoryReadStart: Long? = null
     private var keptMemoryReadStart = Long.MIN_VALUE
     private var isMemoryRefreshQueued = false
@@ -33,6 +38,44 @@ internal class ProcessUsageManager(
         val time: Long,
         val bytes: Long,
     )
+
+    // Processor creation can precede suppression. Start sampling only on first use.
+    val cpu: CpuReading?
+        get() {
+            refreshCpu()
+            return synchronized(lock) {
+                cpuWindowStart?.takeIf { processReader.now() - it.time <= MAXIMUM_AGE }?.let { cpuReading }
+            }
+        }
+
+    private fun refreshCpu() {
+        synchronized(lock) {
+            if (samplingCpu || cpuAttempt?.let { processReader.now() - it < EXPIRATION } == true) return
+            samplingCpu = true
+        }
+        if (!isMainThread()) {
+            sampleCpu()
+            return
+        }
+        try {
+            backgroundExecutor.execute(::sampleCpu)
+        } catch (_: RejectedExecutionException) {
+            synchronized(lock) { samplingCpu = false }
+        }
+    }
+
+    private fun sampleCpu() {
+        try {
+            val end = processReader.sampleCpu()
+            synchronized(lock) {
+                cpuAttempt = end?.time ?: processReader.now()
+                cpuReading = CpuReading.between(cpuWindowStart, end, MAXIMUM_AGE)
+                cpuWindowStart = end
+            }
+        } finally {
+            synchronized(lock) { samplingCpu = false }
+        }
+    }
 
     /** The process's resident set size in bytes, or null. */
     val memoryUsage: Long?
@@ -91,11 +134,11 @@ internal class ProcessUsageManager(
     private fun memoryNoOlderThan(age: Long): Long? = synchronized(lock) { memory?.takeIf { processReader.now() - it.time <= age }?.bytes }
 
     internal companion object {
-        /** How long a reading is reused, in nanoseconds. */
+        /** How long a reading is reused, and the CPU window's length, in nanoseconds. */
         val EXPIRATION: Long = SECONDS.toNanos(1)
 
         /**
-         * The oldest cached memory reading.
+         * The longest CPU window reported, and the oldest cached memory reading.
          * Past it a value says more about the time nothing was read, such as while the
          * app was in the background, than about now.
          */

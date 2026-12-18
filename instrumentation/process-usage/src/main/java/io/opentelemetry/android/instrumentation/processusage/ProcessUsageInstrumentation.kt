@@ -14,7 +14,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Reads the app's memory use.
+ * Reads the app's CPU and memory use.
  *
  * The processors from [createSpanProcessor] and [createLogRecordProcessor] stamp the readings on
  * every span and log record. Add both while building the SDK.

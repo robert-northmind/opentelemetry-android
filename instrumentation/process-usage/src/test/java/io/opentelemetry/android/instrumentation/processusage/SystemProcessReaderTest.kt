@@ -5,6 +5,9 @@
 
 package io.opentelemetry.android.instrumentation.processusage
 
+import android.os.Process
+import io.mockk.every
+import io.mockk.mockkStatic
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -18,6 +21,17 @@ class SystemProcessReaderTest {
         val file = File(dir, if (status == null) "missing" else "status")
         status?.let { file.writeText(it) }
         return SystemProcessReader(file).residentSetSize()
+    }
+
+    @Test
+    fun `converts CPU milliseconds to nanoseconds and omits unavailable CPU time`() {
+        mockkStatic(Process::class) {
+            every { Process.getElapsedCpuTime() } returns 7L andThen 0L
+            val reader = SystemProcessReader()
+
+            assertThat(reader.cpuTime()).isEqualTo(7_000_000L)
+            assertThat(reader.cpuTime()).isNull()
+        }
     }
 
     @Test
