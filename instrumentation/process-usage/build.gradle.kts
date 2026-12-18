@@ -1,5 +1,6 @@
 plugins {
     id("otel.android-library-conventions")
+    id("otel.publish-conventions")
 }
 
 description = "OpenTelemetry Android app memory instrumentation"
@@ -17,5 +18,10 @@ android {
 }
 
 dependencies {
+    api(platform(libs.opentelemetry.platform.alpha)) // Required for sonatype publishing
+    api(libs.opentelemetry.sdk)
+    api(project(":instrumentation:android-instrumentation"))
+    implementation(project(":agent-api"))
+    implementation(project(":semconv"))
     testImplementation(project(":test-common"))
 }
