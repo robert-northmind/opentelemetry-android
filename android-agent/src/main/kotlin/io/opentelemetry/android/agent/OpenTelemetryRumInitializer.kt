@@ -76,6 +76,7 @@ object OpenTelemetryRumInitializer {
                 }
 
                 configureExporters(this, cfg, rumConfig, sessionProvider, exportConfiguration)
+                configureProcessUsage(this, cfg, rumConfig)
             }.build()
             .let { IncubatingOpenTelemetryRumImpl(it, manager) }
     }
@@ -117,6 +118,19 @@ object OpenTelemetryRumInitializer {
         if (rumConfig.metricsEnabled) {
             builder.registerMetricExporterCustomizer { createMetricExporter(exportConfiguration) }
         }
+    }
+
+    internal fun configureProcessUsage(
+        builder: OpenTelemetryRumBuilder,
+        cfg: OpenTelemetryConfiguration,
+        rumConfig: OtelRumConfig,
+    ) {
+        val processUsage = cfg.instrumentations.processUsage.createInstrumentation() ?: return
+        builder.addInstrumentation(
+            processUsage,
+            spanProcessor = if (rumConfig.tracingEnabled) processUsage.createSpanProcessor() else null,
+            logRecordProcessor = if (rumConfig.loggingEnabled) processUsage.createLogRecordProcessor() else null,
+        )
     }
 
     private fun createSpanExporter(config: ResolvedExportConfiguration): SpanExporter =

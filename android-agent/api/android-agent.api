@@ -177,6 +177,7 @@ public final class io/opentelemetry/android/agent/dsl/instrumentation/Instrument
 	public final fun fragment (Lkotlin/jvm/functions/Function1;)V
 	public final fun httpTelemetry (Lkotlin/jvm/functions/Function1;)V
 	public final fun networkMonitoring (Lkotlin/jvm/functions/Function1;)V
+	public final fun processUsage (Lkotlin/jvm/functions/Function1;)V
 	public final fun screenOrientation (Lkotlin/jvm/functions/Function1;)V
 	public final fun slowRenderingReporter (Lkotlin/jvm/functions/Function1;)V
 	public final fun suppressing ([Ljava/lang/String;)V
@@ -184,6 +185,10 @@ public final class io/opentelemetry/android/agent/dsl/instrumentation/Instrument
 
 public final class io/opentelemetry/android/agent/dsl/instrumentation/NetworkMonitoringConfiguration : io/opentelemetry/android/agent/dsl/instrumentation/CanBeEnabledAndDisabled {
 	public final fun addAttributesExtractor (Lio/opentelemetry/android/instrumentation/network/NetworkAttributesExtractor;)V
+	public fun enabled (Z)V
+}
+
+public final class io/opentelemetry/android/agent/dsl/instrumentation/ProcessUsageConfiguration : io/opentelemetry/android/agent/dsl/instrumentation/CanBeEnabledAndDisabled {
 	public fun enabled (Z)V
 }
 
