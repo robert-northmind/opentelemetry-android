@@ -3,7 +3,7 @@ plugins {
     id("otel.publish-conventions")
 }
 
-description = "OpenTelemetry Android app memory instrumentation"
+description = "OpenTelemetry Android app CPU and memory instrumentation"
 
 android {
     namespace = "io.opentelemetry.android.instrumentation.processusage"

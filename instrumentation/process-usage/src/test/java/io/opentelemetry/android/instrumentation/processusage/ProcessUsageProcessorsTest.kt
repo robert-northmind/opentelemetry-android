@@ -5,6 +5,9 @@
 
 package io.opentelemetry.android.instrumentation.processusage
 
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_AVAILABLE_TIME_KEY
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_USED_TIME_KEY
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_UTILIZATION_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_MEMORY_USAGE_KEY
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
@@ -22,6 +25,11 @@ class ProcessUsageProcessorsTest {
     private val reader = FakeProcessReader()
     private val manager = ProcessUsageManager(reader, Executor { it.run() }) { false }
 
+    init {
+        assertThat(manager.cpu).isNull()
+        reader.advance(millis = 1000, busyMillis = 400)
+    }
+
     @Test
     fun `stamps spans as they start`() {
         val exporter = InMemorySpanExporter.create()
@@ -36,13 +44,29 @@ class ProcessUsageProcessorsTest {
         tracer.spanBuilder("plain").startSpan().end()
         tracer
             .spanBuilder("preset")
+            .setAttribute(PROCESS_CPU_USED_TIME_KEY, 9.0)
             .setAttribute(PROCESS_MEMORY_USAGE_KEY, 1L)
             .startSpan()
             .end()
 
-        val (plain, preset) = exporter.finishedSpanItems
+        tracer
+            .spanBuilder("cpu only")
+            .setAttribute(PROCESS_CPU_AVAILABLE_TIME_KEY, 3.0)
+            .startSpan()
+            .end()
+
+        val (plain, preset, cpuOnly) = exporter.finishedSpanItems
+        assertThat(plain.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
+        assertThat(plain.attributes.get(PROCESS_CPU_USED_TIME_KEY)).isEqualTo(0.4)
+        assertThat(plain.attributes.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isEqualTo(4.0)
         assertThat(plain.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
+        // A CPU attribute already there keeps the whole group off; memory is left alone.
+        assertThat(preset.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isNull()
+        assertThat(preset.attributes.get(PROCESS_CPU_USED_TIME_KEY)).isEqualTo(9.0)
         assertThat(preset.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(1L)
+        assertThat(cpuOnly.attributes.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isEqualTo(3.0)
+        assertThat(cpuOnly.attributes.get(PROCESS_CPU_USED_TIME_KEY)).isNull()
+        assertThat(cpuOnly.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
     }
 
     @Test
@@ -96,6 +120,7 @@ class ProcessUsageProcessorsTest {
         val (replayed, legacy, live) = exporter.finishedLogRecordItems
         assertThat(replayed.attributes.isEmpty).isTrue()
         assertThat(legacy.attributes.isEmpty).isTrue()
+        assertThat(live.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
         assertThat(live.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
     }
 
@@ -110,22 +135,33 @@ class ProcessUsageProcessorsTest {
                 .build()
                 .get("test")
 
+        val key = AttributeKey.longKey(PROCESS_CPU_USED_TIME_KEY.key)
+        logger.logRecordBuilder().setAttribute(key, 9L).emit()
+        val custom = exporter.finishedLogRecordItems.single()
+        assertThat(custom.attributes.get(key)).isEqualTo(9L)
+        assertThat(custom.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isNull()
+        exporter.reset()
         logger.logRecordBuilder().setBody("plain").emit()
         logger
             .logRecordBuilder()
+            .setAttribute(PROCESS_CPU_UTILIZATION_KEY, 0.6)
             .setAttribute(PROCESS_MEMORY_USAGE_KEY, 5L)
             .emit()
 
         logger.logRecordBuilder().setAttribute(PROCESS_MEMORY_USAGE_KEY, 7L).emit()
 
         val (plain, preset, memoryOnly) = exporter.finishedLogRecordItems
+        assertThat(plain.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
         assertThat(plain.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
+        assertThat(preset.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.6)
         assertThat(preset.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(5L)
         assertThat(memoryOnly.attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(7L)
+        assertThat(memoryOnly.attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
     }
 
     @Test
     fun `omits readings that are missing`() {
+        reader.cpuTime = null
         reader.rss = null
         val manager = ProcessUsageManager(reader, Executor { it.run() }) { false }
         reader.advance(millis = 1000)

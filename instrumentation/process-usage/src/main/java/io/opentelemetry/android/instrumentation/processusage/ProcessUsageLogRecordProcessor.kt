@@ -23,6 +23,7 @@ internal class ProcessUsageLogRecordProcessor(
         val keys = logRecord.attributes.asMap().keys
         manager.stamp(
             has = { key -> keys.any { it.key == key.key } },
+            putCpu = logRecord::setAttribute,
             putMemory = logRecord::setAttribute,
         )
     }
