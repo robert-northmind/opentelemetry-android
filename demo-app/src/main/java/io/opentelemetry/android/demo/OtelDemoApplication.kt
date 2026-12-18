@@ -49,6 +49,9 @@ class OtelDemoApplication : Application() {
                         screenOrientation {
                             enabled(false)
                         }
+                        processUsage {
+                            enabled(true)
+                        }
                     }
                 },
             )

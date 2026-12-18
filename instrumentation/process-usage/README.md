@@ -1,7 +1,28 @@
 # App CPU and memory
 
 This incubating instrumentation adds process CPU and resident memory readings to spans and logs.
-It is off by default.
+It is off by default. In the Android agent, annotate the function that initializes the SDK
+with `@OptIn(Incubating::class)` and enable `processUsage` in the initializer.
+
+```kotlin
+import android.content.Context
+import io.opentelemetry.android.Incubating
+import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
+
+@OptIn(Incubating::class)
+fun initializeTelemetry(context: Context) {
+    OpenTelemetryRumInitializer.initialize(context) {
+        httpExport { baseUrl = "https://collector.example.com" } // Use your collector URL.
+        instrumentations {
+            processUsage {
+                enabled(true) // stamps spans and logs
+            }
+        }
+    }
+}
+```
+
+### Manual setup without the Android agent
 
 Adding the module alone leaves stamping off. With an `OpenTelemetryRumBuilder`, register both
 processors before calling `build()`. Use one instance so they share readings and the SDK
