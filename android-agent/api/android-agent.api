@@ -190,6 +190,9 @@ public final class io/opentelemetry/android/agent/dsl/instrumentation/NetworkMon
 
 public final class io/opentelemetry/android/agent/dsl/instrumentation/ProcessUsageConfiguration : io/opentelemetry/android/agent/dsl/instrumentation/CanBeEnabledAndDisabled {
 	public fun enabled (Z)V
+	public final fun periodicEventInterval-LRDsOJo (J)V
+	public final fun periodicEvents (Z)V
+	public final fun stampTelemetry (Z)V
 }
 
 public final class io/opentelemetry/android/agent/dsl/instrumentation/ScreenOrientationConfiguration : io/opentelemetry/android/agent/dsl/instrumentation/CanBeEnabledAndDisabled {

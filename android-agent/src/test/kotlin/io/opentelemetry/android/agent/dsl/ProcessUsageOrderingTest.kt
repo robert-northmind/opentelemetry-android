@@ -17,6 +17,7 @@ import io.opentelemetry.android.instrumentation.processusage.ProcessUsageInstrum
 import io.opentelemetry.android.session.SessionProvider
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.common.AttributeKey.doubleKey
+import io.opentelemetry.api.common.AttributeKey.longKey
 import io.opentelemetry.api.common.AttributeKey.stringKey
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.sdk.logs.export.SimpleLogRecordProcessor
@@ -43,7 +44,7 @@ class ProcessUsageOrderingTest {
     private var globals = Attributes.empty()
 
     @Test
-    fun `session id takes priority over processUsage when a log is nearly full`() {
+    fun `session id takes priority over process readings when a log is nearly full`() {
         withProcessUsage { sdk ->
             val log = sdk.logsBridge.get("test").logRecordBuilder()
             repeat(125) { log.setAttribute(stringKey("key$it"), "value") }
@@ -106,6 +107,54 @@ class ProcessUsageOrderingTest {
         val task = FutureTask { block() }
         Thread(task).start()
         task.get()
+    }
+
+    @Test
+    fun `global attributes cannot replace or fill in periodic readings`() {
+        val memory = longKey("process.memory.usage")
+        val basis = stringKey("process.memory.basis")
+        val count = longKey("process.cpu.count")
+        val other = stringKey("other")
+        globals =
+            Attributes
+                .builder()
+                .put(used, 9.0)
+                .put(available, 8.0)
+                .put(utilization, 0.9)
+                .put(count, 7L)
+                .put(memory, 999L)
+                .put(basis, "other")
+                .put(other, "keep")
+                .build()
+
+        withProcessUsage { sdk ->
+            val logger = sdk.logsBridge.get("io.opentelemetry.process-usage")
+            val cpu = Attributes.of(used, 0.0, available, 4.0, utilization, 0.0, count, 4L)
+            val rss = Attributes.of(memory, 123L, basis, "rss")
+            for (sample in listOf(cpu, rss, cpu.toBuilder().putAll(rss).build())) {
+                logger
+                    .logRecordBuilder()
+                    .setEventName("app.process.usage")
+                    .setAllAttributes(sample)
+                    .emit()
+                val attributes = logs.finishedLogRecordItems.last().attributes
+                for (key in listOf(used, available, utilization, count, memory, basis)) {
+                    assertThat(attributes.get(key)).isEqualTo(sample.get(key))
+                }
+                assertThat(attributes.get(other)).isEqualTo("keep")
+            }
+            sdk.logsBridge
+                .get("other")
+                .logRecordBuilder()
+                .setEventName("app.process.usage")
+                .emit()
+            assertThat(
+                logs.finishedLogRecordItems
+                    .last()
+                    .attributes
+                    .get(used),
+            ).isEqualTo(9.0)
+        }
     }
 
     private fun withProcessUsage(
