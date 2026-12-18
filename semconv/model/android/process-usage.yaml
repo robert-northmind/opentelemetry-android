@@ -1,0 +1,11 @@
+groups:
+  - id: registry.android.process_usage
+    type: attribute_group
+    stability: development
+    brief: Process memory readings on spans and log records.
+    attributes:
+      - id: process.memory.usage
+        type: int
+        stability: development
+        brief: The resident set size of the process in bytes.
+        examples: [52428800]
