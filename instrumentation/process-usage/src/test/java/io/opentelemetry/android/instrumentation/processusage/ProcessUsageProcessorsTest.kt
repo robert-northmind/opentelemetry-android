@@ -6,10 +6,13 @@
 package io.opentelemetry.android.instrumentation.processusage
 
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_AVAILABLE_TIME_KEY
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_COUNT_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_USED_TIME_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_CPU_UTILIZATION_KEY
+import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_MEMORY_BASIS_KEY
 import io.opentelemetry.android.semconv.ProcessAttributes.PROCESS_MEMORY_USAGE_KEY
 import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.sdk.logs.SdkLoggerProvider
 import io.opentelemetry.sdk.logs.export.SimpleLogRecordProcessor
 import io.opentelemetry.sdk.testing.exporter.InMemoryLogRecordExporter
@@ -88,6 +91,52 @@ class ProcessUsageProcessorsTest {
                 val span = exporter.finishedSpanItems.single()
                 assertThat(span.attributes.get(key)).isEqualTo("unknown")
             }
+    }
+
+    @Test
+    fun `skips a group when its memory basis or processor count is already present`() {
+        val spans = InMemorySpanExporter.create()
+        val logs = InMemoryLogRecordExporter.create()
+        val tracer =
+            SdkTracerProvider
+                .builder()
+                .addSpanProcessor(ProcessUsageSpanProcessor(manager))
+                .addSpanProcessor(SimpleSpanProcessor.create(spans))
+                .build()
+                .get("test")
+        val logger =
+            SdkLoggerProvider
+                .builder()
+                .addLogRecordProcessor(ProcessUsageLogRecordProcessor(manager))
+                .addLogRecordProcessor(SimpleLogRecordProcessor.create(logs))
+                .build()
+                .get("test")
+        val basis = Attributes.of(PROCESS_MEMORY_BASIS_KEY, "pss")
+        val count = Attributes.of(PROCESS_CPU_COUNT_KEY, 2L)
+
+        for (existing in listOf(basis, count)) {
+            tracer
+                .spanBuilder("span")
+                .setAllAttributes(existing)
+                .startSpan()
+                .end()
+            logger.logRecordBuilder().setAllAttributes(existing).emit()
+        }
+
+        val (spanBasis, spanCount) = spans.finishedSpanItems.map { it.attributes }
+        val (logBasis, logCount) = logs.finishedLogRecordItems.map { it.attributes }
+        for (attributes in listOf(spanBasis, logBasis)) {
+            assertThat(attributes.get(PROCESS_MEMORY_BASIS_KEY)).isEqualTo("pss")
+            assertThat(attributes.get(PROCESS_MEMORY_USAGE_KEY)).isNull()
+            assertThat(attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isEqualTo(0.1)
+        }
+        for (attributes in listOf(spanCount, logCount)) {
+            assertThat(attributes.get(PROCESS_CPU_COUNT_KEY)).isEqualTo(2L)
+            assertThat(attributes.get(PROCESS_CPU_UTILIZATION_KEY)).isNull()
+            assertThat(attributes.get(PROCESS_CPU_USED_TIME_KEY)).isNull()
+            assertThat(attributes.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isNull()
+            assertThat(attributes.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
+        }
     }
 
     @Test

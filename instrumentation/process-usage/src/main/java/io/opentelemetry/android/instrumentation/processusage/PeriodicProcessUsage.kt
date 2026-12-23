@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Emits an `app.process.usage` event every [interval] while the app is visible, with the CPU use over
- * that window and the memory in use at its end, and one with memory only [memoryDelay] after the
- * app becomes visible.
+ * that window and the memory in use at its end. If the first window ends later than [memoryDelay]
+ * after the app becomes visible, one with memory only is emitted at that delay.
  *
  * A window that the app spent partly hidden is discarded. A window longer than twice the interval,
  * as after the process was suspended, loses its CPU reading, and the next window starts at once.
@@ -64,7 +64,9 @@ internal class PeriodicProcessUsage(
         cancelPending()
         if (!isCurrent(visible)) return
         windowStart = processReader.sampleCpu()
-        pending += scheduler.schedule(Runnable { emitIfCurrent(visible, cpu = null) }, memoryDelay, NANOSECONDS)
+        if (memoryDelay < interval) {
+            pending += scheduler.schedule(Runnable { emitIfCurrent(visible, cpu = null) }, memoryDelay, NANOSECONDS)
+        }
         scheduleTick(visible)
     }
 

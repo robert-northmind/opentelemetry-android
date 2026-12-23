@@ -55,8 +55,10 @@ class PeriodicProcessUsageTest {
 
     private var sessionId: String? = null
     private val sampledSessions = mutableListOf<String?>()
-    private val periodic =
-        PeriodicProcessUsage(reader, scheduler, SECONDS.toNanos(30), SECONDS.toNanos(2), {
+    private val periodic = periodicEvery(30)
+
+    private fun periodicEvery(seconds: Long) =
+        PeriodicProcessUsage(reader, scheduler, SECONDS.toNanos(seconds), SECONDS.toNanos(2), {
             SessionSnapshot(reader.now(), sessionId)
         }) { attributes, sample ->
             events += sample.timestamp to attributes
@@ -112,6 +114,30 @@ class PeriodicProcessUsageTest {
         assertThat(tick.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isCloseTo(120.0, within(1e-9))
         assertThat(tick.get(PROCESS_CPU_COUNT_KEY)).isEqualTo(4L)
         assertThat(tick.get(PROCESS_MEMORY_USAGE_KEY)).isEqualTo(100L * 1024 * 1024)
+    }
+
+    @Test
+    fun `skips the initial memory reading when the first window ends by then`() {
+        for (interval in 1L..2L) {
+            events.clear()
+            tasks.clear()
+            val start = reader.time
+            periodicEvery(interval).onApplicationForegrounded()
+            advance(4)
+
+            val windowEnds = (interval..4L step interval).map { start + SECONDS.toNanos(it) }
+            assertThat(events.map { it.first }).containsExactlyElementsOf(windowEnds)
+            assertThat(events.map { it.second.get(PROCESS_CPU_COUNT_KEY) }).containsOnly(4L)
+            assertThat(events.map { it.second.get(PROCESS_MEMORY_USAGE_KEY) }).containsOnly(reader.rss)
+        }
+    }
+
+    @Test
+    fun `keeps the initial memory reading when the first window ends later`() {
+        periodicEvery(3).onApplicationForegrounded()
+        advance(3)
+
+        assertThat(events.map { it.first }).containsExactly(SECONDS.toNanos(2), SECONDS.toNanos(3))
     }
 
     @Test

@@ -40,8 +40,9 @@ groups:
     stability: development
     brief: Process CPU use over a visible window and memory at its end.
     note: >
-      Emitted at INFO while visible. A reading shortly after becoming visible or after
-      a delayed window longer than twice the interval carries only memory.
+      Emitted at INFO while visible. If the interval is longer than two seconds, a reading
+      shortly after becoming visible carries only memory. So does one after a delayed window
+      longer than twice the interval.
       CPU is omitted if the processor count differs between window endpoints.
     attributes:
       - ref: process.cpu.utilization
