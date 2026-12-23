@@ -35,6 +35,8 @@ can stop the background worker on shutdown. Create a fresh instance for each SDK
 
 ```kotlin
 val processUsage = ProcessUsageInstrumentation()
+    .setPeriodicEventsEnabled(true) // optional, off by default
+    .setPeriodicEventInterval(Duration.ofSeconds(30)) // java.time.Duration, default
 builder.addInstrumentation(
     processUsage,
     spanProcessor = processUsage.createSpanProcessor(),
