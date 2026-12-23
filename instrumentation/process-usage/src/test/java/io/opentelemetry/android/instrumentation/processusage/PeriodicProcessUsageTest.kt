@@ -170,6 +170,17 @@ class PeriodicProcessUsageTest {
     }
 
     @Test
+    fun `keeps CPU when a window ends late but within twice the interval`() {
+        periodic.onApplicationForegrounded()
+        advance(3)
+        // The tick runs 15 seconds late.
+        reader.advance(SECONDS.toMillis(42))
+        advance(0)
+
+        assertThat(events.last().second.get(PROCESS_CPU_AVAILABLE_TIME_KEY)).isCloseTo(180.0, within(1e-9))
+    }
+
+    @Test
     fun `emits nothing when no reading is available`() {
         reader.cpuTime = null
         reader.rss = null
