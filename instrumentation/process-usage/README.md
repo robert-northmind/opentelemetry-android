@@ -62,4 +62,6 @@ at most a minute apart. A queued refresh can leave the previous window on the re
 
 Native crash reports replayed on the next launch skip stamping because they describe an earlier process.
 Missing readings are omitted. Existing attributes are preserved. If any CPU attribute is
-already present, the processor skips the whole CPU group to keep the measurement consistent.
+already present, including `process.cpu.count`, the processor skips the whole CPU group to keep
+the measurement consistent. It skips memory if `process.memory.usage` or `process.memory.basis`
+is present.
