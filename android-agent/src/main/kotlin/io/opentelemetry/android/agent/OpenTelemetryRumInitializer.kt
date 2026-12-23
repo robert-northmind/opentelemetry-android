@@ -125,7 +125,12 @@ object OpenTelemetryRumInitializer {
         cfg: OpenTelemetryConfiguration,
         rumConfig: OtelRumConfig,
     ) {
-        val processUsage = cfg.instrumentations.processUsage.createInstrumentation() ?: return
+        val processUsageConfig = cfg.instrumentations.processUsage
+        val processUsage = processUsageConfig.createInstrumentation(rumConfig.loggingEnabled) ?: return
+        if (!processUsageConfig.isStampingEnabled) {
+            builder.addInstrumentation(processUsage)
+            return
+        }
         builder.addInstrumentation(
             processUsage,
             spanProcessor = if (rumConfig.tracingEnabled) processUsage.createSpanProcessor() else null,
